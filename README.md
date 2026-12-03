@@ -28,6 +28,29 @@ Each student has:
 
 ---
 
+## Screenshots
+
+Captured from the Android emulator (`Medium_Phone_API_36.1`). Files live in
+[`docs/screenshots/`](docs/screenshots/) with descriptive names:
+
+| Empty list | Add student (bottom sheet) | Add student (filled) |
+| --- | --- | --- |
+| <img src="docs/screenshots/01-empty-students-list.png" width="250" alt="Empty students list"> | <img src="docs/screenshots/02-add-student-bottom-sheet.png" width="250" alt="Add student bottom sheet"> | <img src="docs/screenshots/03-add-student-filled.png" width="250" alt="Add student form filled"> |
+| Students list | Filter by course (Android) | Edit student |
+| <img src="docs/screenshots/04-students-list.png" width="250" alt="Students list with three students"> | <img src="docs/screenshots/05-course-filter-android.png" width="250" alt="Students filtered by Android course"> | <img src="docs/screenshots/06-edit-student-bottom-sheet.png" width="250" alt="Edit student bottom sheet"> |
+| Delete confirmation | | |
+| <img src="docs/screenshots/07-delete-student-confirm.png" width="250" alt="Delete student confirmation dialog"> | | |
+
+1. **Empty list** — search bar, course chips, empty state with "Add Student" call-to-action.
+2. **Add popup** — small bottom sheet sliding up from the bottom; **Age (number field) + Course on the same line**.
+3. **Add filled** — Ahmed, age 22, Android course selected.
+4. **Students list** — cards with course-colored avatars and age/course badges (Sara/Web, Ahmed/Android, Donia/Flutter).
+5. **Course filter** — Android chip selected, only Ahmed is shown ("1 students • Android").
+6. **Edit popup** — same bottom sheet pre-filled, with "Save Changes".
+7. **Delete confirmation** — dialog asks before deleting a student ("This cannot be undone").
+
+---
+
 ## 1. Architecture
 
 The project follows a layered architecture. Each layer has **one job** and
@@ -35,7 +58,7 @@ only talks to the layer directly below it:
 
 ```mermaid
 flowchart TD
-    View["VIEW — Screens & Widgets<br/>student_list_screen.dart<br/>student_form_screen.dart<br/>student_tile.dart"]
+    View["VIEW — Screens & Widgets<br/>student_list_screen.dart<br/>student_form_sheet.dart<br/>student_tile.dart"]
     Provider["PROVIDER — StudentProvider<br/>providers/student_provider.dart<br/>state + notifyListeners"]
     Controller["CONTROLLER — StudentController<br/>controllers/student_controller.dart<br/>validation + business logic"]
     Service["SERVICE / REPOSITORY — StudentService<br/>services/student_service.dart"]
@@ -111,7 +134,7 @@ different jobs**:
 flowchart LR
     subgraph UI_Layer ["UI Layer — View"]
         ListScreen["StudentListScreen<br/>Consumer / context.watch"]
-        FormScreen["StudentFormScreen<br/>context.read on Save"]
+        FormScreen["StudentFormSheet<br/>context.read on Save"]
     end
 
     subgraph Provider_Layer ["Provider Layer — State"]
@@ -223,13 +246,21 @@ lib/
 ├── providers/
 │   └── student_provider.dart        # Provider: state + notifyListeners()
 ├── screens/
-│   └── student_list_screen.dart     # List, filter chips, loading/error/empty states
+│   └── student_list_screen.dart     # Search, filter chips, stats, swipe-delete, states
+├── theme/
+│   ├── app_theme.dart               # Light/dark Material 3 theme, spacing & radius tokens
+│   └── course_style.dart            # Icon + color per Course (UI only)
 └── widgets/
-    ├── student_form_screen.dart     # Add / Edit form (name, age, course dropdown)
-    └── student_tile.dart            # One row in the list (avatar, name, age, course, delete)
+    ├── student_form_sheet.dart     # Small bottom-sheet popup: name, age+course row
+    └── student_tile.dart            # Card row: avatar, age/course badges, delete
 
 test/
-└── widget_test.dart                 # Smoke test + Student toMap/fromMap round-trip test
+├── widget_test.dart                 # Smoke test + Student toMap/fromMap round-trip test
+├── student_controller_test.dart     # Controller validation tests (fake service)
+└── student_provider_test.dart       # Provider search/filter tests (fake service)
+
+docs/
+└── screenshots/                     # App screenshots used in this README (01-… to 06-…)
 ```
 
 **Dependencies** (`pubspec.yaml`): `sqflite` (SQLite), `path` (builds the DB
@@ -332,6 +363,7 @@ rebuilds. All Controller calls are wrapped in `try/catch` → failures set
 | `updateStudent(original, {name, age, course})` | `updateStudent(original, ...)` | reloads list |
 | `deleteStudent(int id)` | `deleteStudent(id)` | reloads list |
 | `setCourseFilter(Course?)` | — (sets `_selectedCourse`) | calls `loadStudents()` |
+| `setSearchQuery(String)` / `clearFilters()` | — (in-memory name search on loaded list) | `notifyListeners()`; UI reads `filteredStudents` |
 
 ### `lib/screens/student_list_screen.dart` — View (list)
 - `Consumer<StudentProvider>` rebuilds the body: spinner while `isLoading`,
@@ -340,14 +372,19 @@ rebuilds. All Controller calls are wrapped in `try/catch` → failures set
 - **Watch vs read:** `context.watch<StudentProvider>()` in the filter bar
   (rebuilds when state changes) vs `context.read<StudentProvider>()` inside
   button callbacks (one-shot call, no rebuild subscription).
-- Tapping a tile → pushes `StudentFormScreen(student: student)` (edit).
+- Tapping a tile → opens the bottom-sheet popup `StudentFormSheet(student: student)` (edit).
 - Delete icon → confirm dialog → `context.read<...>().deleteStudent(id)`.
 - Filter chips (`All` + one per `Course`) → `setCourseFilter(course)`.
-- `+` FAB → pushes `StudentFormScreen()` with no student (add).
+- `+` FAB → opens `StudentFormSheet()` bottom sheet with no student (add).
 
-### `lib/widgets/student_form_screen.dart` — View (add/edit form)
-One screen for both add and edit: `student == null` → add mode, otherwise
-edit mode (fields pre-filled). On **Save** it validates the form, then:
+### `lib/widgets/student_form_sheet.dart` — View (add/edit popup)
+Small modal **bottom sheet** (`showModalBottomSheet`, slides up from the
+bottom, drag handle + close button, lifts above the keyboard). One sheet
+for both add and edit: `student == null` → add mode, otherwise edit mode
+(fields pre-filled). Layout: full-width **Name**, then **Age + Course on
+the same line** — Age is a number-only field (numeric keyboard,
+`digitsOnly`, max 3 digits) beside the Course dropdown. On **Save** it
+validates the form, then:
 
 - Add: `provider.addStudent(name: ..., age: ..., course: ...)`
 - Edit: `provider.updateStudent(student, name: ..., age: ..., course: ...)` — the Controller builds the `copyWith()`
@@ -367,7 +404,7 @@ Pure presentation: circle avatar with the first letter, `name`, subtitle
 ### CREATE — add a student
 ```
 Tap "+" (list screen)
-  → StudentFormScreen() opens → fill name/age, pick Course → tap "Add Student"
+  → Bottom sheet slides up → fill name, age (number) + Course on one line → tap "Add Student"
   → context.read<StudentProvider>().addStudent(name, age, course)
   → StudentController.addStudent(...) validates + builds Student(name, age, course)  // id still null
   → StudentService.insertStudent(student)
@@ -395,7 +432,7 @@ chip tap → `setCourseFilter(Course.web)` → `loadStudents()` →
 ### UPDATE — edit a student
 ```
 Tap a StudentTile
-  → StudentFormScreen(student: student) opens, pre-filled → edit → "Save Changes"
+  → Bottom sheet slides up, pre-filled → edit → "Save Changes"
   → provider.updateStudent(student, name: ..., age: ..., course: ...)
   → StudentController validates + student.copyWith(...)  // same id
   → StudentService.updateStudent(updatedStudent)
@@ -420,7 +457,38 @@ data **persists after killing/restarting the app**.
 
 ---
 
-## 6. Run & test
+## 6. UI, experience & future expansion
+
+**Experience features**
+
+- Material 3 light **and** dark themes (`ThemeMode.system`) from one seed
+  color in `lib/theme/app_theme.dart`; consistent spacing/radius tokens
+  (`AppSpacing`, `AppRadius`) instead of magic numbers.
+- Student list: live **search by name**, course filter chips with icons,
+  a stats line ("Showing X of Y • Web"), pull-to-refresh, swipe-to-delete
+  (with confirm dialog), and dedicated loading / error-with-retry /
+  empty / no-results states.
+- Student cards show a course-colored avatar plus age & course badges;
+  add/edit is a small **bottom-sheet popup** with Age (number-only) and
+  Course side-by-side on one line.
+
+**How to expand later (by design)**
+
+| Want to add... | Change only... |
+| -------------- | -------------- |
+| A new course | One value in `Course` enum + one icon/color entry in `lib/theme/course_style.dart` — chips, picker, badges and DB filter pick it up automatically (stored as TEXT, no migration needed) |
+| A new student field (e.g. `email`) | `Student` model + `CREATE TABLE`/DB version bump in `DatabaseService` + one form field; Provider/Controller/Service signatures stay the same shape |
+| Server sync later | A new `StudentService` implementation (same CRUD methods) — Controller, Provider and UI don't change |
+| New screens (details, stats) | Read state via `context.watch<StudentProvider>()`; add routes in `main.dart` |
+| Rebrand / redesign | `lib/theme/app_theme.dart` only |
+
+Search currently filters the loaded list in the Provider
+(`filteredStudents`); if the dataset grows, move it into
+`StudentService.getStudents()` as a SQL `LIKE` query — no UI change needed.
+
+---
+
+## 7. Run & test
 
 ```bash
 flutter pub get

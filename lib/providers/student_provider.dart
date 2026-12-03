@@ -22,11 +22,26 @@ class StudentProvider extends ChangeNotifier {
   bool _isLoading = false;
   String? _error;
   Course? _selectedCourse;
+  String _searchQuery = '';
 
   List<Student> get students => List.unmodifiable(_students);
   bool get isLoading => _isLoading;
   String? get error => _error;
   Course? get selectedCourse => _selectedCourse;
+  String get searchQuery => _searchQuery;
+
+  /// Students after the in-memory name search is applied.
+  /// (The course filter already happened in SQLite via the Controller.)
+  List<Student> get filteredStudents {
+    final query = _searchQuery.trim().toLowerCase();
+    if (query.isEmpty) return students;
+    return _students
+        .where((s) => s.name.toLowerCase().contains(query))
+        .toList(growable: false);
+  }
+
+  bool get hasActiveFilters =>
+      _selectedCourse != null || _searchQuery.trim().isNotEmpty;
 
   Future<void> loadStudents() async {
     _isLoading = true;
@@ -90,5 +105,21 @@ class StudentProvider extends ChangeNotifier {
     if (_selectedCourse == course) return;
     _selectedCourse = course;
     loadStudents();
+  }
+
+  void setSearchQuery(String query) {
+    if (_searchQuery == query) return;
+    _searchQuery = query;
+    notifyListeners();
+  }
+
+  void clearFilters() {
+    _searchQuery = '';
+    if (_selectedCourse != null) {
+      _selectedCourse = null;
+      loadStudents();
+    } else {
+      notifyListeners();
+    }
   }
 }

@@ -9,6 +9,8 @@ void main() {
 
     expect(find.text('Students'), findsWidgets);
     expect(find.text('All'), findsOneWidget);
+    expect(find.text('Search by name...'), findsOneWidget);
+    expect(find.text('Add Student'), findsOneWidget);
   });
 
   test('Student toMap/fromMap round-trips Course enum as TEXT', () {
