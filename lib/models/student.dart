@@ -1,6 +1,6 @@
 /// Courses a student can be enrolled in.
 ///
-/// Stored in SQLite as TEXT using [Enum.name]
+/// Stored in SharedPreferences JSON as TEXT using [Enum.name]
 /// (e.g. `Course.flutter` -> `'flutter'`).
 enum Course { flutter, android, ios, web, backend }
 
@@ -14,7 +14,7 @@ extension CourseX on Course {
     Course.backend => 'Backend',
   };
 
-  /// Parses a value stored in the DB, falling back to [Course.flutter]
+  /// Parses a value stored in prefs, falling back to [Course.flutter]
   /// for null/unknown values so old data never crashes the app.
   static Course fromName(String? name) {
     return Course.values.firstWhere(
@@ -37,6 +37,7 @@ class Student {
     required this.course,
   });
 
+  /// Converts to a map ready for `jsonEncode` into SharedPreferences.
   Map<String, Object?> toMap() {
     return {'id': id, 'name': name, 'age': age, 'course': course.name};
   }

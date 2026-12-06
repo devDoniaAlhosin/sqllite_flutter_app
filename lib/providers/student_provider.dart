@@ -7,11 +7,11 @@ import '../models/student.dart';
 ///
 /// Sits between the UI and [StudentController]:
 ///
-///   UI -> Provider -> Controller -> Service -> DatabaseService -> SQLite
+///   UI -> Provider -> Controller -> Service -> PrefsService -> SharedPreferences
 ///
 /// Responsibilities:
 /// - Hold state: the student list, loading flag, error, selected filter.
-/// - Call the Controller for every operation (NO business logic, NO SQL).
+/// - Call the Controller for every operation (NO business logic, NO SharedPreferences keys).
 /// - Call [notifyListeners] after every state change so the UI rebuilds.
 class StudentProvider extends ChangeNotifier {
   final StudentController _controller;
@@ -31,7 +31,7 @@ class StudentProvider extends ChangeNotifier {
   String get searchQuery => _searchQuery;
 
   /// Students after the in-memory name search is applied.
-  /// (The course filter already happened in SQLite via the Controller.)
+  /// (The course filter already happened in the Service (SharedPreferences read + filter).)
   List<Student> get filteredStudents {
     final query = _searchQuery.trim().toLowerCase();
     if (query.isEmpty) return students;

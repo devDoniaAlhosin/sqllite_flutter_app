@@ -1,13 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqllite_w15_s30/controllers/student_controller.dart';
 import 'package:sqllite_w15_s30/models/student.dart';
-import 'package:sqllite_w15_s30/services/database_service.dart';
+import 'package:sqllite_w15_s30/services/prefs_service.dart';
 import 'package:sqllite_w15_s30/services/student_service.dart';
 
 /// In-memory fake: records what the Controller asked the Service to save,
-/// without touching SQLite.
+/// without touching SharedPreferences.
 class FakeStudentService extends StudentService {
-  FakeStudentService() : super(DatabaseService());
+  FakeStudentService() : super(PrefsService());
 
   Student? inserted;
   Student? updated;

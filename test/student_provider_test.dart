@@ -2,11 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqllite_w15_s30/controllers/student_controller.dart';
 import 'package:sqllite_w15_s30/models/student.dart';
 import 'package:sqllite_w15_s30/providers/student_provider.dart';
-import 'package:sqllite_w15_s30/services/database_service.dart';
+import 'package:sqllite_w15_s30/services/prefs_service.dart';
 import 'package:sqllite_w15_s30/services/student_service.dart';
 
 class FakeStudentService extends StudentService {
-  FakeStudentService() : super(DatabaseService());
+  FakeStudentService() : super(PrefsService());
 
   @override
   Future<List<Student>> getStudents({Course? course}) async {

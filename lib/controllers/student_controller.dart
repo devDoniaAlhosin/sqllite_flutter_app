@@ -5,16 +5,16 @@ import '../services/student_service.dart';
 ///
 /// Sits between [StudentProvider] and [StudentService]:
 ///
-///   UI -> Provider -> Controller -> Service -> DatabaseService -> SQLite
+///   UI -> Provider -> Controller -> Service -> PrefsService -> SharedPreferences
 ///
 /// Responsibilities:
 /// - Validate input (name not empty, age 1-120) before anything is saved.
 /// - Build / edit [Student] objects (trim name, keep `id` on update).
 /// - Decide which [StudentService] CRUD call to make.
 ///
-/// It is a plain Dart class: NO `ChangeNotifier`, NO `notifyListeners()`,
-/// NO Flutter widgets, NO SQL. State/notification is the Provider's job,
-/// SQL is the Service's job.
+/// Plain Dart: NO `ChangeNotifier`, NO `notifyListeners()`, NO widgets,
+/// NO SharedPreferences keys. State is the Provider's job; storage is the
+/// Service's job.
 class StudentController {
   final StudentService _service;
 
@@ -26,7 +26,7 @@ class StudentController {
   }
 
   /// CREATE — validate input, build the [Student], then insert it.
-  /// Returns the new row id assigned by SQLite.
+  /// Returns the new id assigned by SharedPreferences (`students_next_id`).
   Future<int> addStudent({
     required String name,
     required int age,
