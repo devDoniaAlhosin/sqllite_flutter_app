@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../bloc/student/student_bloc.dart';
+import '../bloc/student/student_event.dart';
+import '../bloc/student/student_state.dart';
 import '../models/student.dart';
-import '../providers/student_provider.dart';
 import '../theme/app_theme.dart';
 import '../theme/course_style.dart';
 import '../widgets/student_form_sheet.dart';
@@ -44,14 +46,16 @@ class _StudentListScreenState extends State<StudentListScreen> {
       ),
     );
     if (confirmed == true && student.id != null && context.mounted) {
-      await context.read<StudentProvider>().deleteStudent(student.id!);
+      context.read<StudentBloc>().add(DeleteStudent(student.id!));
       return true;
     }
     return false;
   }
 
   /// Opens the small add/edit popup from the bottom.
+  /// Passes the existing [StudentBloc] into the sheet route.
   void _openForm(BuildContext context, {Student? student}) {
+    final bloc = context.read<StudentBloc>();
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -60,13 +64,16 @@ class _StudentListScreenState extends State<StudentListScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) => StudentFormSheet(student: student),
+      builder: (_) => BlocProvider.value(
+        value: bloc,
+        child: StudentFormSheet(student: student),
+      ),
     );
   }
 
   void _clearSearchAndFilters() {
     _searchController.clear();
-    context.read<StudentProvider>().clearFilters();
+    context.read<StudentBloc>().add(const ClearFilters());
   }
 
   @override
@@ -82,7 +89,8 @@ class _StudentListScreenState extends State<StudentListScreen> {
           IconButton(
             tooltip: 'Refresh',
             icon: const Icon(Icons.refresh),
-            onPressed: () => context.read<StudentProvider>().loadStudents(),
+            onPressed: () =>
+                context.read<StudentBloc>().add(const LoadStudents()),
           ),
         ],
       ),
@@ -97,48 +105,56 @@ class _StudentListScreenState extends State<StudentListScreen> {
             ),
             child: Column(
               children: [
-                TextField(
-                  controller: _searchController,
-                  onChanged: (v) =>
-                      context.read<StudentProvider>().setSearchQuery(v),
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    hintText: 'Search by name...',
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon:
-                        context.watch<StudentProvider>().searchQuery.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: 'Clear search',
-                            icon: const Icon(Icons.close),
-                            onPressed: _clearSearchAndFilters,
-                          ),
-                  ),
+                BlocBuilder<StudentBloc, StudentState>(
+                  buildWhen: (prev, next) =>
+                      prev.searchQuery != next.searchQuery,
+                  builder: (context, state) {
+                    return TextField(
+                      controller: _searchController,
+                      onChanged: (v) => context
+                          .read<StudentBloc>()
+                          .add(SetSearchQuery(v)),
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        hintText: 'Search by name...',
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: state.searchQuery.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'Clear search',
+                                icon: const Icon(Icons.close),
+                                onPressed: _clearSearchAndFilters,
+                              ),
+                      ),
+                    );
+                  },
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                _CourseFilterBar(),
-                _StatsLine(),
+                const _CourseFilterBar(),
+                const _StatsLine(),
               ],
             ),
           ),
           Expanded(
-            child: Consumer<StudentProvider>(
-              builder: (context, provider, _) {
-                if (provider.isLoading && provider.students.isEmpty) {
+            child: BlocBuilder<StudentBloc, StudentState>(
+              builder: (context, state) {
+                if (state.isLoading && state.students.isEmpty) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                if (provider.error != null && provider.students.isEmpty) {
+                if (state.error != null && state.students.isEmpty) {
                   return _MessageState(
                     icon: Icons.cloud_off_outlined,
                     title: 'Something went wrong',
-                    message: provider.error!,
+                    message: state.error!,
                     actionLabel: 'Retry',
-                    onAction: provider.loadStudents,
+                    onAction: () => context
+                        .read<StudentBloc>()
+                        .add(const LoadStudents()),
                   );
                 }
-                final students = provider.filteredStudents;
+                final students = state.filteredStudents;
                 if (students.isEmpty) {
-                  if (provider.hasActiveFilters) {
+                  if (state.hasActiveFilters) {
                     return _MessageState(
                       icon: Icons.search_off_outlined,
                       title: 'No results found',
@@ -156,7 +172,12 @@ class _StudentListScreenState extends State<StudentListScreen> {
                   );
                 }
                 return RefreshIndicator(
-                  onRefresh: provider.loadStudents,
+                  onRefresh: () async {
+                    context.read<StudentBloc>().add(const LoadStudents());
+                    await context.read<StudentBloc>().stream.firstWhere(
+                          (s) => !s.isLoading,
+                        );
+                  },
                   child: ListView.builder(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.only(
@@ -210,64 +231,78 @@ class _StudentListScreenState extends State<StudentListScreen> {
 }
 
 class _StatsLine extends StatelessWidget {
+  const _StatsLine();
+
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<StudentProvider>();
-    final shown = provider.filteredStudents.length;
-    final total = provider.students.length;
-    final filter = provider.selectedCourse?.label ?? 'All courses';
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.xs),
-      child: Row(
-        children: [
-          Icon(
-            Icons.people_outline,
-            size: 16,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+    return BlocBuilder<StudentBloc, StudentState>(
+      builder: (context, state) {
+        final shown = state.filteredStudents.length;
+        final total = state.students.length;
+        final filter = state.selectedCourse?.label ?? 'All courses';
+        return Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.xs),
+          child: Row(
+            children: [
+              Icon(
+                Icons.people_outline,
+                size: 16,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Text(
+                shown == total
+                    ? '$total students • $filter'
+                    : 'Showing $shown of $total • $filter',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
           ),
-          const SizedBox(width: AppSpacing.xs),
-          Text(
-            shown == total
-                ? '$total students • $filter'
-                : 'Showing $shown of $total • $filter',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
 
 class _CourseFilterBar extends StatelessWidget {
+  const _CourseFilterBar();
+
   @override
   Widget build(BuildContext context) {
-    final selected = context.watch<StudentProvider>().selectedCourse;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          ChoiceChip(
-            avatar: const Icon(Icons.all_inclusive, size: 16),
-            label: const Text('All'),
-            selected: selected == null,
-            onSelected: (_) =>
-                context.read<StudentProvider>().setCourseFilter(null),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          ...Course.values.map(
-            (course) => Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.sm),
-              child: ChoiceChip(
-                avatar: Icon(course.icon, size: 16, color: course.color),
-                label: Text(course.label),
-                selected: selected == course,
-                onSelected: (_) =>
-                    context.read<StudentProvider>().setCourseFilter(course),
+    return BlocBuilder<StudentBloc, StudentState>(
+      buildWhen: (prev, next) => prev.selectedCourse != next.selectedCourse,
+      builder: (context, state) {
+        final selected = state.selectedCourse;
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              ChoiceChip(
+                avatar: const Icon(Icons.all_inclusive, size: 16),
+                label: const Text('All'),
+                selected: selected == null,
+                onSelected: (_) => context
+                    .read<StudentBloc>()
+                    .add(const SetCourseFilter(null)),
               ),
-            ),
+              const SizedBox(width: AppSpacing.sm),
+              ...Course.values.map(
+                (course) => Padding(
+                  padding: const EdgeInsets.only(right: AppSpacing.sm),
+                  child: ChoiceChip(
+                    avatar: Icon(course.icon, size: 16, color: course.color),
+                    label: Text(course.label),
+                    selected: selected == course,
+                    onSelected: (_) => context
+                        .read<StudentBloc>()
+                        .add(SetCourseFilter(course)),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

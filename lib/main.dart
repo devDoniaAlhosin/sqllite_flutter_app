@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import 'bloc/student/student_bloc.dart';
+import 'bloc/student/student_event.dart';
 import 'controllers/student_controller.dart';
-import 'providers/student_provider.dart';
 import 'screens/student_list_screen.dart';
 import 'services/prefs_service.dart';
 import 'services/student_service.dart';
@@ -18,12 +19,12 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (_) => StudentProvider(
+    return BlocProvider(
+      create: (_) => StudentBloc(
         StudentController(StudentService(PrefsService())),
-      )..loadStudents(),
+      )..add(const LoadStudents()),
       child: MaterialApp(
-        title: 'Students (SharedPreferences)',
+        title: 'Students (SharedPreferences + BLoC)',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,

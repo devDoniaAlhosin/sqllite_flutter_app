@@ -1,23 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../bloc/student/student_bloc.dart';
+import '../bloc/student/student_event.dart';
 import '../models/student.dart';
-import '../providers/student_provider.dart';
 import '../theme/app_theme.dart';
 import '../theme/course_style.dart';
 
-/// Small add/edit popup shown as a modal bottom sheet
-/// (slides up from the bottom). Pass [student] to edit, omit to add.
-///
-/// Show it with:
-/// ```dart
-/// showModalBottomSheet(
-///   context: context,
-///   isScrollControlled: true,
-///   builder: (_) => StudentFormSheet(student: student),
-/// );
-/// ```
+/// Small add/edit popup shown as a modal bottom sheet.
+/// Pass [student] to edit, omit to add.
 class StudentFormSheet extends StatefulWidget {
   final Student? student;
 
@@ -59,17 +51,19 @@ class _StudentFormSheetState extends State<StudentFormSheet> {
 
     final name = _nameController.text.trim();
     final age = int.parse(_ageController.text.trim());
-    final provider = context.read<StudentProvider>();
+    final bloc = context.read<StudentBloc>();
 
     if (widget.isEditing) {
-      await provider.updateStudent(
-        widget.student!,
-        name: name,
-        age: age,
-        course: _course,
+      bloc.add(
+        UpdateStudent(
+          original: widget.student!,
+          name: name,
+          age: age,
+          course: _course,
+        ),
       );
     } else {
-      await provider.addStudent(name: name, age: age, course: _course);
+      bloc.add(AddStudent(name: name, age: age, course: _course));
     }
 
     if (mounted) Navigator.of(context).pop();
@@ -78,7 +72,6 @@ class _StudentFormSheetState extends State<StudentFormSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // Keep the sheet above the keyboard when it opens.
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return Padding(
@@ -96,7 +89,6 @@ class _StudentFormSheetState extends State<StudentFormSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Drag handle
               Center(
                 child: Container(
                   width: 40,
@@ -145,7 +137,6 @@ class _StudentFormSheetState extends State<StudentFormSheet> {
                     (v == null || v.trim().isEmpty) ? 'Enter a name' : null,
               ),
               const SizedBox(height: AppSpacing.md),
-              // Age + Course on the SAME line
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -158,7 +149,6 @@ class _StudentFormSheetState extends State<StudentFormSheet> {
                         hintText: '20',
                         prefixIcon: Icon(Icons.cake_outlined),
                       ),
-                      // Number field: numeric keyboard + digits only
                       keyboardType: TextInputType.number,
                       inputFormatters: [
                         FilteringTextInputFormatter.digitsOnly,
